@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q-Sera Case Challenge</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#4a3418,#120e0a 70%);color:#f8f1de;font-family:Arial,sans-serif;text-align:center}
+main{max-width:760px;margin:auto;padding:22px 16px}h1{font-family:Georgia,serif;color:#f0d78f}
+input,button{font:inherit;padding:12px 16px;margin:5px;border-radius:999px;border:1px solid #c9a34d}
+input{background:#1d1710;color:#fff;width:min(340px,100%)}button{background:#241b10;color:#f7e8c0;cursor:pointer}
+button:hover{background:#4a3818}button:disabled{cursor:default;opacity:.55}button.right{background:#1f6b48;opacity:1}button.wrong{background:#8a2f2f;opacity:1}
+.mirror{width:min(320px,100%);margin:10px auto;border:5px solid #c9a34d;border-top:0;border-radius:0 0 160px 160px;padding:6px 20px 44px;background:#2b2115;box-shadow:0 0 40px #c9a34d55}
+svg{width:100%;display:block}[hidden]{display:none!important}a{color:#f0d78f}
+</style></head><body><main>
+<h1>Q-Sera Case Challenge</h1>
+<form id="start"><p>Six cases. Identify each one, then recommend a solution.</p>
+<input id="name" placeholder="Doctor's name" required maxlength="60"><br><input id="city" placeholder="City (optional)" maxlength="60"><br>
+<button>Start</button><p><small>Your name, city and answers are saved by Q-Sera. Illustrations are schematic, not patient photos.</small></p></form>
+<section id="play" hidden><p id="count"></p><div class="mirror" id="art"></div><p id="story"></p><p id="ask"></p><div id="picks"></div></section>
+<section id="end" hidden><h2 id="result"></h2><div id="summary"></div><p id="status"></p><button onclick="location.reload()">Play again</button></section>
+</main><script>
+// Paste your Google Apps Script web app URL (ends in /exec) between the quotes.
+const SHEET_URL="";
+const CASES=[
+ ["Receding hairline","My hairline has moved back at the temples."],
+ ["Crown thinning","There is less cover at the top back of my head."],
+ ["Diffuse thinning","My hair looks thinner everywhere."],
+ ["Excessive shedding","Much more hair than usual comes out when I comb."],
+ ["Patchy hair loss","I found a round bald spot."],
+ ["Scalp / hair quality","My scalp itches and flakes, and my hair breaks."]];
+const STEPS=["Q-Sera Hair Serum","Q-Sera Shampoo","Q-Sera Conditioner","Q-Sera Black"];
+
+// Drawings
+let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const line=(x,y,dx,dy,c='#24160c',w=1.6)=>`<path d="M${x} ${y}q${dx} ${dy/3} ${dx/2} ${dy}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const oval=(cx,cy,rx,ry,fill)=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}"/>`;
+function hair(n,keep){let s='';while(n){const x=30+rnd()*140,y=20+rnd()*170;if(((x-100)/70)**2+((y-105)/85)**2>1)continue;n--;if(rnd()<keep(x,y))s+=line(x,y,rnd()*10-5,9+rnd()*9)}return s}
+function draw(i){
+ seed=i+7;const skin='#d9a57c';let s='';
+ if(i===0){ // front view
+  s=oval(100,115,66,82,skin)+oval(76,122,6,4,'#322')+oval(124,122,6,4,'#322')+'<path d="M84 165q16 9 32 0" stroke="#743" stroke-width="3" fill="none"/>';
+  s+=hair(2600,(x,y)=>y<62+(Math.abs(x-100)>18&&Math.abs(x-100)<50?-22:8)||(Math.abs(x-100)>55&&y<115)?1:0);
+ }else{ // top view
+  s=oval(30,110,9,18,skin)+oval(170,110,9,18,skin)+oval(100,105,72,87,skin);
+  if(i===1)s+=hair(1800,(x,y)=>Math.hypot(x-100,y-130)<32?.08:1);
+  if(i===2)s+=hair(650,()=>1);
+  if(i===3){s+=hair(1100,()=>1)+'<rect x="25" y="172" width="150" height="12" rx="4" fill="#c9a34d"/>';for(let x=30;x<172;x+=7)s+=`<path d="M${x} 184v14" stroke="#c9a34d" stroke-width="3"/>`;for(let k=0;k<60;k++)s+=line(20+rnd()*160,165+rnd()*35,rnd()*50-25,rnd()*20)}
+  if(i===4)s+=hair(1800,(x,y)=>Math.hypot(x-128,y-90)<25?0:1);
+  if(i===5){s+=oval(82,80,28,22,'#c4564c')+oval(122,135,24,18,'#c4564c')+hair(700,()=>1);for(let k=0;k<90;k++)s+=oval(50+rnd()*100,45+rnd()*120,1+rnd()*2.5,1+rnd()*2,'#fff8e8')}
+ }
+ return `<svg viewBox="0 0 200 210" role="img" aria-label="Illustration for case ${i+1}">${s}</svg>`;
+}
+
+const $=id=>document.getElementById(id);
+const shuffle=a=>[...a].sort(()=>Math.random()-.5);
+let order,n=0,score=0,started,data;
+$('start').onsubmit=e=>{e.preventDefault();data={name:$('name').value.trim(),city:$('city').value.trim()};started=Date.now();order=shuffle([0,1,2,3,4,5]);$('start').hidden=true;$('play').hidden=false;show()};
+function buttons(list,pick){$('picks').innerHTML='';list.forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>pick(t,b);$('picks').append(b)})}
+function show(){
+ const i=order[n],[answer,story]=CASES[i];
+ $('count').textContent=`Case ${n+1} of 6 · Score ${score}`;$('art').innerHTML=draw(i);$('story').textContent=`“${story}”`;$('ask').textContent='Which concern is this?';
+ buttons(CASES.map(c=>c[0]),(t,b)=>{
+  const ok=t===answer;if(ok)score++;
+  data['id'+(i+1)]=t;
+  [...$('picks').children].forEach(x=>{x.disabled=true;if(x.textContent===answer)x.className='right'});
+  if(!ok)b.className='wrong';
+  $('ask').textContent=ok?'Correct.':`This case was drawn as: ${answer}.`;
+  setTimeout(()=>{$('ask').textContent='Which solution would you recommend?';buttons(STEPS,step=>{data['step'+(i+1)]=step;++n<6?show():finish()})},1400);
+ });
+}
+async function finish(){
+ $('play').hidden=true;$('end').hidden=false;$('result').textContent=`${data.name}, you identified ${score} of 6.`;
+ $('summary').innerHTML='<h3>Your recommendations</h3>'+CASES.map((c,i)=>`<p>${c[0]}: <b>${data['step'+(i+1)]}</b></p>`).join('');
+ if(!SHEET_URL){$('status').textContent='Not saved: saving is not set up yet.';return}
+ $('status').textContent='Saving…';
+ try{const r=await fetch(SHEET_URL,{method:'POST',body:JSON.stringify({sheet:'Cases',data:{...data,score,seconds:Math.round((Date.now()-started)/1000)}})});if(!(await r.json()).ok)throw 0;$('status').textContent='Your answers have been saved.'}
+ catch{$('status').textContent='Your answers could not be saved.'}
+}
+</script></body></html>
